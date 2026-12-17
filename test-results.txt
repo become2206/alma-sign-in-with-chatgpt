@@ -1,0 +1,141 @@
+TAP version 13
+# Subtest: legacy destination restricted to approved exact HTTPS routes
+ok 1 - legacy destination restricted to approved exact HTTPS routes
+  ---
+  duration_ms: 6.593847
+  type: 'test'
+  ...
+# Subtest: Request object retains method, signal, body, header; disables redirects
+ok 2 - Request object retains method, signal, body, header; disables redirects
+  ---
+  duration_ms: 50.811725
+  type: 'test'
+  ...
+# Subtest: invalid JSON and non-POST requests rejected
+ok 3 - invalid JSON and non-POST requests rejected
+  ---
+  duration_ms: 0.783118
+  type: 'test'
+  ...
+# Subtest: legacy OAuth state missing, mismatched or duplicated rejected
+ok 4 - legacy OAuth state missing, mismatched or duplicated rejected
+  ---
+  duration_ms: 0.582335
+  type: 'test'
+  ...
+# Subtest: token response validation and transient/permanent error distinction
+ok 5 - token response validation and transient/permanent error distinction
+  ---
+  duration_ms: 2.100312
+  type: 'test'
+  ...
+# Subtest: 401 triggers exactly one same-context refresh
+ok 6 - 401 triggers exactly one same-context refresh
+  ---
+  duration_ms: 1.818995
+  type: 'test'
+  ...
+# Subtest: 429, 500 and refresh failure never trigger cross-account or automatic retry
+ok 7 - 429, 500 and refresh failure never trigger cross-account or automatic retry
+  ---
+  duration_ms: 1.384524
+  type: 'test'
+  ...
+# Subtest: SSE handles split UTF-8, CRLF, empty completion output and duplicates
+ok 8 - SSE handles split UTF-8, CRLF, empty completion output and duplicates
+  ---
+  duration_ms: 15.497937
+  type: 'test'
+  ...
+# Subtest: SSE restores partially missing output in output-index order
+ok 9 - SSE restores partially missing output in output-index order
+  ---
+  duration_ms: 1.785756
+  type: 'test'
+  ...
+# Subtest: SSE incomplete, failed, malformed and disconnected streams reject
+ok 10 - SSE incomplete, failed, malformed and disconnected streams reject
+  ---
+  duration_ms: 2.683501
+  type: 'test'
+  ...
+# Subtest: SSE JSON response removes stale entity headers
+ok 11 - SSE JSON response removes stale entity headers
+  ---
+  duration_ms: 1.713859
+  type: 'test'
+  ...
+# Subtest: SSE streaming detects interrupted stream and passes terminal error events to SDK
+ok 12 - SSE streaming detects interrupted stream and passes terminal error events to SDK
+  ---
+  duration_ms: 1.717145
+  type: 'test'
+  ...
+# Subtest: catalog single-flight, TTL and account isolation
+ok 13 - catalog single-flight, TTL and account isolation
+  ---
+  duration_ms: 37.289639
+  type: 'test'
+  ...
+# Subtest: catalog fallback scoped to same account and invalidation discards old data
+ok 14 - catalog fallback scoped to same account and invalidation discards old data
+  ---
+  duration_ms: 0.415486
+  type: 'test'
+  ...
+# Subtest: official new registration uses host identity, PKCE, resource and separate scopes
+ok 15 - official new registration uses host identity, PKCE, resource and separate scopes
+  ---
+  duration_ms: 8.917439
+  type: 'test'
+  ...
+# Subtest: official callback rejects invalid state, wrong origin, missing issued client, wrong existing client
+ok 16 - official callback rejects invalid state, wrong origin, missing issued client, wrong existing client
+  ---
+  duration_ms: 2.681047
+  type: 'test'
+  ...
+# Subtest: official verifies real RS256 signature, issuer/audience/nonce/expiry
+ok 17 - official verifies real RS256 signature, issuer/audience/nonce/expiry
+  ---
+  duration_ms: 153.535127
+  type: 'test'
+  ...
+# Subtest: official token exchange uses issued registration and requires plan consent
+ok 18 - official token exchange uses issued registration and requires plan consent
+  ---
+  duration_ms: 8.64005
+  type: 'test'
+  ...
+# Subtest: official model discovery filters visibility; no hardcoded capacities
+ok 19 - official model discovery filters visibility; no hardcoded capacities
+  ---
+  duration_ms: 0.467887
+  type: 'test'
+  ...
+# Subtest: official request forces stateless streaming; blocks private backend and stored-state IDs
+ok 20 - official request forces stateless streaming; blocks private backend and stored-state IDs
+  ---
+  duration_ms: 2.291987
+  type: 'test'
+  ...
+# Subtest: official sessions isolate refresh credentials, serialize rotation, preserve account on transient failure and revoke
+ok 21 - official sessions isolate refresh credentials, serialize rotation, preserve account on transient failure and revoke
+  ---
+  duration_ms: 25.462487
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 21
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 467.546707
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.000s
+
+OK
