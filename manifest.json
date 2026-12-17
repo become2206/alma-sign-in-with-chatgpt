@@ -1,0 +1,34 @@
+{
+  "id": "sign-in-with-chatgpt",
+  "name": "Sign in with ChatGPT",
+  "version": "0.1.0",
+  "description": "Connect Alma to your ChatGPT account using Sign in with ChatGPT.",
+  "author": {
+    "name": "become2206"
+  },
+  "main": "main.js",
+  "engines": {
+    "alma": "^0.1.0"
+  },
+  "type": "provider",
+  "permissions": [
+    "network:fetch",
+    "network:localhost",
+    "network:domain:auth.openai.com",
+    "network:domain:api.openai.com",
+    "providers:manage",
+    "notifications"
+  ],
+  "activationEvents": [
+    "onStartup"
+  ],
+  "contributes": {
+    "providers": [
+      {
+        "id": "sign-in-with-chatgpt",
+        "name": "Sign in with ChatGPT",
+        "authType": "oauth"
+      }
+    ]
+  }
+}

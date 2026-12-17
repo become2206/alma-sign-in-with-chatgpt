@@ -1,7 +1,7 @@
-/** Experimental Alma adapter. Enable only with a verified full-callback host. */
-import { API, USAGE_URL, OfficialSessions, listModels, makeResponsesRequest, type SecretStore } from './official';
-import { convertSseToJson, checkedSseResponse } from './streaming';
-import { fetchWithAuthRecovery } from './transport';
+/** Alma provider for Sign in with ChatGPT. Requires a verified full-callback host. */
+import { API, USAGE_URL, OfficialSessions, listModels, makeResponsesRequest, type SecretStore } from './lib/auth';
+import { convertSseToJson, checkedSseResponse } from './lib/streaming';
+import { fetchWithAuthRecovery } from './lib/transport';
 // Public alma-plugin-api in the upstream repository does not declare the actual
 // current OAuth/provider interface. Keep the required runtime contract explicit.
 interface AlmaHost {
@@ -32,6 +32,6 @@ export async function activate(context:unknown) {
         if(response.ok&&!request.stream)return convertSseToJson(response);
         return response.ok ? checkedSseResponse(response) : response;
     };
-    const disposable=host.providers.register({id:'openai-chatgpt-official',name:'Sign in with ChatGPT (experimental)',description:'Official ChatGPT plan usage for eligible local apps',authType:'oauth',supportsMultiAccount:true,initialize:async()=>{},isAuthenticated:async()=>sessions.hasSession,authenticate:()=>connect(),reauthenticate:(id:string)=>connect(id),getAccounts:async()=>sessions.list(),setActiveAccount:(id:string)=>sessions.select(id),removeAccount:async(id:string)=>{if(!await sessions.signOut(id))host.ui.showNotification('Local sign-out completed; remote revocation not confirmed. Disconnect via '+USAGE_URL,{type:'warning'});},logout:async()=>{if(!await sessions.logoutAll())host.ui.showNotification('Local sign-out completed; remote revocation not confirmed. Disconnect via '+USAGE_URL,{type:'warning'});},getModels:models,fetchModels:models,getSDKConfig:async()=>({apiKey:'oauth-placeholder',baseURL:API,fetch:sdkFetch,useResponsesAPI:true})});
+    const disposable=host.providers.register({id:'sign-in-with-chatgpt',name:'Sign in with ChatGPT',description:'Official ChatGPT plan usage for eligible local apps',authType:'oauth',supportsMultiAccount:true,initialize:async()=>{},isAuthenticated:async()=>sessions.hasSession,authenticate:()=>connect(),reauthenticate:(id:string)=>connect(id),getAccounts:async()=>sessions.list(),setActiveAccount:(id:string)=>sessions.select(id),removeAccount:async(id:string)=>{if(!await sessions.signOut(id))host.ui.showNotification('Local sign-out completed; remote revocation not confirmed. Disconnect via '+USAGE_URL,{type:'warning'});},logout:async()=>{if(!await sessions.logoutAll())host.ui.showNotification('Local sign-out completed; remote revocation not confirmed. Disconnect via '+USAGE_URL,{type:'warning'});},getModels:models,fetchModels:models,getSDKConfig:async()=>({apiKey:'oauth-placeholder',baseURL:API,fetch:sdkFetch,useResponsesAPI:true})});
     return {dispose:()=>disposable.dispose()};
 }

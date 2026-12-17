@@ -1,1 +1,20 @@
-{"compilerOptions":{"target":"ES2022","module":"CommonJS","lib":["ES2022","DOM","DOM.Iterable"],"strict":true,"skipLibCheck":true,"outDir":"build","rootDir":".","noEmitOnError":true},"include":["modules/**/*.ts","v2/**/*.ts"]}
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": "build",
+    "rootDir": ".",
+    "noEmitOnError": true
+  },
+  "include": [
+    "main.ts",
+    "lib/**/*.ts"
+  ]
+}
