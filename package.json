@@ -1,16 +1,17 @@
 {
   "name": "alma-sign-in-with-chatgpt",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.0+local.2",
   "description": "Sign in with ChatGPT provider for Alma",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('manifest.json', 'build/manifest.json')\"",
-    "test": "npm run build && node --test tests/plugin.test.cjs"
+    "test": "npm run build && node --test tests/*.test.cjs"
   },
   "devDependencies": {
+    "@types/node": "22.20.8",
     "typescript": "5.8.3"
   }
 }

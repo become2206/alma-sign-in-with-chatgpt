@@ -3,15 +3,18 @@ type JsonObject = Record<string, unknown>;
 const object = (v: unknown): v is JsonObject => !!v && typeof v === 'object' && !Array.isArray(v);
 const MAX_FRAME = 8 * 1024 * 1024;
 const MAX_TOTAL = 64 * 1024 * 1024;
-export async function* sseEvents(body: ReadableStream<Uint8Array>, maxTotal = MAX_TOTAL): AsyncGenerator<JsonObject> {
+export async function* sseEvents(body: ReadableStream<Uint8Array>, maxTotal = MAX_TOTAL, signal?: AbortSignal): AsyncGenerator<JsonObject> {
     const reader = body.getReader(); const decoder = new TextDecoder('utf-8', {fatal: true});
+    const cancelRead = () => { void reader.cancel().catch(() => {}); };
+    signal?.addEventListener('abort', cancelRead, {once:true});
     let pending = '', data: string[] = [], size = 0, total = 0, ended = false;
     function consume(line: string): JsonObject | undefined {
         if (!line) {
             const payload = data.join('\n'); data = []; size = 0;
             if (!payload || payload === '[DONE]') return;
-            const event: unknown = JSON.parse(payload);
-            if (!object(event)) throw new Error('Invalid SSE event');
+            let event: unknown;
+            try { event = JSON.parse(payload); } catch { throw new Error('Invalid SSE JSON'); }
+            if (!object(event) || typeof event.type !== 'string') throw new Error('Invalid SSE event');
             return event;
         }
         if (line === 'data' || line.startsWith('data:')) {
@@ -20,7 +23,7 @@ export async function* sseEvents(body: ReadableStream<Uint8Array>, maxTotal = MA
         }
     }
     try {
-        while (true) {
+        while (!signal?.aborted) {
             const chunk = await reader.read(); ended = chunk.done;
             if (chunk.value) { total += chunk.value.byteLength; if (total > maxTotal) throw new Error('SSE response too large'); }
             pending += ended ? decoder.decode() : decoder.decode(chunk.value, {stream:true});
@@ -32,23 +35,38 @@ export async function* sseEvents(body: ReadableStream<Uint8Array>, maxTotal = MA
                 if (ev) yield ev;
             }
             if (pending.length > MAX_FRAME) throw new Error('SSE line too large');
-            if (ended) { if (pending) consume(pending); const ev = consume(''); if (ev) yield ev; break; }
+            // Only blank-line-delimited events are complete. A disconnect
+            // immediately after a JSON object must not synthesize completion.
+            if (ended) break;
         }
-    } finally { if (!ended) await reader.cancel().catch(() => {}); reader.releaseLock(); }
+    } finally {
+        signal?.removeEventListener('abort', cancelRead);
+        if (!ended) await reader.cancel().catch(() => {});
+        reader.releaseLock();
+    }
+}
+function failed(e: JsonObject): boolean {
+    return e.type === 'response.failed' || e.type === 'response.incomplete' || e.type === 'error';
+}
+function completion(e: JsonObject): JsonObject | undefined {
+    if (e.type === 'response.done') throw new Error('Expected response.completed');
+    if (e.type !== 'response.completed') return;
+    if (!object(e.response) || e.response.status !== 'completed' || e.response.error != null) {
+        throw new Error('Invalid response.completed event');
+    }
+    return e.response;
 }
 export async function collectResponse(body: ReadableStream<Uint8Array>): Promise<JsonObject> {
     const items = new Map<string, {index: number; item: JsonObject}>(); let final: JsonObject | undefined;
     for await (const e of sseEvents(body)) {
-        if (e.type === 'response.failed' || e.type === 'response.incomplete' || e.type === 'error') throw new Error(`Inference did not complete: ${e.type}`);
+        if (final) throw new Error('Unexpected SSE event after completion');
+        if (failed(e)) throw new Error(`Inference did not complete: ${e.type}`);
         if (e.type === 'response.output_item.done' && object(e.item)) {
             const index = typeof e.output_index === 'number' ? e.output_index : items.size;
             const key = typeof e.item.id === 'string' ? e.item.id : `index:${index}`;
             items.set(key, {index, item: e.item});
         }
-        if ((e.type === 'response.completed' || e.type === 'response.done') && object(e.response)) {
-            if (e.response.status && e.response.status !== 'completed') throw new Error('Inference did not complete');
-            final = e.response;
-        }
+        final = completion(e);
     }
     if (!final) throw new Error('SSE stream ended without completion');
     const finalItems = Array.isArray(final.output) ? final.output : [];
@@ -76,19 +94,31 @@ export async function convertSseToJson(response: Response, headers = new Headers
 
 export function checkedSseResponse(response: Response): Response {
     if (!response.body) throw new Error('Response has no body');
-    const iter=sseEvents(response.body)[Symbol.asyncIterator]();
-    const encoder=new TextEncoder(); let terminal=false;
+    const source = response.body;
+    const cancel = new AbortController();
+    const iter=sseEvents(source, MAX_TOTAL, cancel.signal)[Symbol.asyncIterator]();
+    const encoder=new TextEncoder(); let terminal: 'completed' | 'failed' | undefined;
     const body=new ReadableStream<Uint8Array>({
         async pull(controller) {
             try {
                 const next=await iter.next();
+                if(cancel.signal.aborted)return;
                 if(next.done){if(!terminal)throw new Error('SSE stream ended without a terminal event');controller.close();return;}
                 const e=next.value;
-                if(['response.completed','response.done','response.failed','response.incomplete','error'].includes(String(e.type)))terminal=true;
+                if(terminal)throw new Error('Unexpected SSE event after termination');
+                // Stream API errors to the SDK intact so it can surface the
+                // original error event. Only response.completed is success.
+                if(failed(e))terminal='failed';
+                else if(completion(e))terminal='completed';
                 controller.enqueue(encoder.encode('data: '+JSON.stringify(e)+'\n\n'));
             } catch(error) {controller.error(error);await iter.return?.(undefined).catch(()=>{});}
         },
-        async cancel(){await iter.return?.(undefined);},
+        async cancel(){
+            cancel.abort();
+            // The generator acquires the source reader only on the first pull.
+            if (!source.locked) await source.cancel().catch(() => {});
+            await iter.return?.(undefined);
+        },
     });
     const h=new Headers(response.headers); h.set('content-type','text/event-stream; charset=utf-8');
     for(const key of ['content-length','content-encoding','transfer-encoding','etag'])h.delete(key);

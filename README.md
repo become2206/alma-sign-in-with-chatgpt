@@ -1,146 +1,93 @@
 # Sign in with ChatGPT for Alma
 
-[中文文档](README.zh-CN.md) · [Alma](https://alma.now) · [Sign in with ChatGPT documentation](https://developers.openai.com/siwc/token-sharing-open-source)
+**English** · [简体中文](README.zh-CN.md) · [Alma](https://alma.now) · [OpenAI integration guide](https://developers.openai.com/siwc/token-sharing-open-source)
 
-Connect your ChatGPT account to Alma using **Sign in with ChatGPT**. With your consent and an eligible ChatGPT plan, use supported OpenAI models in Alma without creating an API key.
+Use models available to your ChatGPT account in Alma without setting up an API key. This independent community provider opens OpenAI sign-in in your browser, loads your account's model catalog and sends requests to the public Responses API. Requests use your ChatGPT plan allowance when you grant permission.
 
-> [!NOTE]
-> This is an independent community plugin, currently in development (0.1.0). The authentication and request-handling modules have passed local automated tests. End-to-end authorization in the Alma desktop application has not yet been verified. Use a compatible local host and confirm eligibility before connecting a real account.
+| Plugin ID | Build | Tested desktop |
+| --- | --- | --- |
+| `sign-in-with-chatgpt` | `0.1.0+local.2` | Alma 0.4.2768 on macOS arm64 |
 
-## Features
+## Before you install
 
-- **Sign in with ChatGPT** — browser-based OAuth 2.0 sign-in with dynamic client registration, PKCE, state and nonce.
-- **No API key setup** — authorize eligible ChatGPT plan usage directly through your own account.
-- **Dynamic model discovery** — display the models made available to the selected account, with model-specific context and reasoning metadata where provided.
-- **Streaming responses** — receive real-time Responses API events, with handling for interrupted streams and non-streaming callers.
-- **Account management** — keep separate account registrations, select an account explicitly and reauthorize when required.
-- **Credential protection** — validate signed ID tokens, keep tokens in Alma secret storage, refresh credentials and attempt remote session revocation at sign-out.
+- Use Alma **0.4.2768 or later** on the same device as your browser. The plugin needs an external browser, IPv4 loopback access, WebCrypto and Alma Secret Storage.
+- Install **Node.js 22 or later**, npm and Git to build the plugin.
+- Use an account and workspace eligible for [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source). Model access and limits depend on your plan, workspace policy and consent. This integration uses its own OAuth registration and works independently of the OpenAI Codex Auth plugin.
 
-## Requirements
+> [!IMPORTANT]
+> **Upgrading from 0.1.0** — Back up the old plugin directory outside Alma's plugin folder before replacing it. On activation, this build migrates valid legacy account records to one version 2 record in Alma Secret Storage. The original 0.1.0 build cannot read that record. Restoring only the old plugin files will not roll back the stored session.
 
-- Alma desktop with a compatible provider API and full OAuth loopback callback support.
-- A ChatGPT account eligible for [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source), and consent to the requested permissions.
-- Node.js 22 or later and npm to build from source.
+## Build and install
 
-Model availability and usage allowances depend on your account, authorization, workspace and plan. This plugin does not grant additional usage or access to models that your account cannot use.
-
-## Installation
-
-This repository provides source code. It is not currently listed in the Alma marketplace.
-
-### Build from source
-
-```bash
+```sh
 git clone https://github.com/become2206/alma-sign-in-with-chatgpt.git
 cd alma-sign-in-with-chatgpt
-npm install
+npm ci
 npm run build
 ```
 
-The build creates a `build/` directory containing `manifest.json`, `main.js` and the compiled `lib/` modules. For development, copy the entire contents of that directory into a new `sign-in-with-chatgpt` folder in your Alma plugins directory.
+1. Open **Settings → Plugins → Open Folder** in Alma. On the tested Mac the folder was `~/.config/alma/plugins/`. For a running local instance, `GET /api/plugins-path` also returns the active folder in `globalPath`.
+2. Create a folder named `sign-in-with-chatgpt` there. Copy the **contents of `build/`** into it. The manifest and entry point must be directly inside the plugin folder.
+3. Restart Alma to load the compiled CommonJS modules. In **Settings → Plugins**, check that **Sign in with ChatGPT** is enabled and review its permissions.
 
-| Platform | Plugin directory (default) |
-| --- | --- |
-| macOS | `~/Library/Application Support/Alma/plugins/` |
-| Windows | `%APPDATA%/Alma/plugins/` |
-| Linux | `~/.config/Alma/plugins/` |
+```text
+sign-in-with-chatgpt/
+├── manifest.json
+├── main.js
+└── lib/
+    ├── auth.js
+    ├── loopback.js
+    ├── request.js
+    ├── streaming.js
+    └── transport.js
+```
 
-Open **Settings → Plugins** and refresh the plugin list, or restart Alma. These paths follow [Alma's plugin documentation](https://github.com/yetone/alma-plugins#installation). Actual loading and packaging compatibility still need desktop validation.
+## Connect and send a message
 
-## Usage
+1. In **Settings → Providers**, select **Sign in with ChatGPT** and click **Connect**. If Alma displays a sign-in dialog, choose **Open login page**.
+2. Check that the sign-in page is on `auth.openai.com`. The application name is **Alma**. Choose your account and workspace, review the requested permissions and approve ChatGPT plan usage if you agree.
+3. Complete the flow within five minutes. When the browser reports that the callback was received, return to Alma and check for **Connected**. You never need to paste a callback URL or token into Alma.
+4. Fetch the model list and **enable a model** in the provider settings. Open a chat, select that model under **Sign in with ChatGPT** and send a short message. A model can be listed in settings before it is enabled in the chat picker.
 
-### Connect your ChatGPT account
+For a returning account, choose its saved registration when prompted. Each registration keeps separate credentials. Switching accounts cancels requests made with the previous selection. Sign-out attempts to revoke the renewable session, clears local tokens and retains the registration for future sign-in. You can check usage in [ChatGPT Settings](https://chatgpt.com/settings/usage).
 
-1. Open **Settings → Providers** in Alma.
-2. Select **Sign in with ChatGPT** and choose **Connect**.
-3. Sign in through the OpenAI authorization page in your browser.
-4. Review the requested identity and ChatGPT plan permissions, then approve them if you agree.
-5. Return to Alma after the browser completes the local OAuth callback.
+## How it works
 
-The plugin verifies the callback and token identity before saving the session. No manual API key or token paste is needed.
-
-### Choose a model
-
-Once connected, fetch the available models from the provider settings and select a model in Alma's model picker. The catalog is retrieved for the selected account rather than hard-coded. Model-dependent reasoning options are exposed when supplied by the catalog.
-
-### Manage your account
-
-Select a connected account explicitly in the provider settings, or reauthorize it if its session expires. Sign out to clear local tokens and request revocation. Review usage and disconnect authorized applications in [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage).
-
-## Technical details
-
-| Component | Implementation |
-| --- | --- |
-| Provider ID | `sign-in-with-chatgpt` |
-| Authorization | OAuth 2.0 authorization code with PKCE (S256) |
-| Registration | Dynamic, account-specific OAuth client ID |
-| Callback | `http://127.0.0.1:1455/auth/callback` |
-| Identity | OIDC ID token validation using issuer JWKS (RS256) |
-| Model catalog | `GET https://api.openai.com/v1/models` |
-| Inference | `POST https://api.openai.com/v1/responses` |
-| Request mode | `store: false`, `stream: true` |
-| Storage | Alma protected secret storage |
-
-The host must start the loopback listener before opening the browser and return the complete callback URL, including the authorization state and, for new registrations, the issued client ID. A callback containing only an authorization code is not sufficient.
+- **Registration and callback.** Alma 0.4.2768's `ui.startOAuthFlow()` returns `code` and `state` but omits the issued `client_id` required for [first-time registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). The plugin binds an available port on `127.0.0.1` before opening a one-use local launch link. The browser returns to `http://127.0.0.1:<port>/auth/callback`. A fixed page title and a history update remove the query string from the current address.
+- **Identity and sessions.** Each attempt uses PKCE S256, a fresh state and a nonce. The plugin checks the ID token's RS256 signature against OpenAI's published keys, validates the issuer, audience, timing, nonce and subject, and checks granted scopes. It [refreshes credentials](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions) per registration and serializes concurrent refreshes.
+- **Models and chat.** The plugin reads `GET /v1/models` and uses the returned model identifiers. It sends conversation context to `POST /v1/responses` on `api.openai.com` with `store: false` and `stream: true`. It checks for `response.completed` and can assemble a JSON response for callers that request one. See [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) and [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
 
 ### Permissions
 
 | Permission | Purpose |
 | --- | --- |
-| `network:fetch` | OAuth and model requests |
-| `network:localhost` | Local OAuth callback |
-| `network:domain:auth.openai.com` | Sign-in, token exchange, refresh and revocation |
-| `network:domain:api.openai.com` | Model discovery and Responses API |
-| `providers:manage` | Register the Alma provider |
-| `notifications` | Sign-in and usage notifications |
+| `network:fetch` | Make HTTPS requests to OpenAI |
+| `network:localhost` | Receive the browser callback on this device |
+| `network:domain:auth.openai.com` | Authorize, exchange and refresh tokens, verify identity and revoke sessions |
+| `network:domain:api.openai.com` | Fetch models and send inference requests |
+| `providers:manage` | Register the provider in Alma |
+| `notifications` | Show sign-in, usage and revocation notices |
+| `system:openExternal` | Open the one-use local launch link in the browser |
 
 ## Troubleshooting
 
-| Symptom | What to check |
+| Symptom | What to do |
 | --- | --- |
-| Sign-in does not complete | Check the Alma callback contract, browser consent and whether port 1455 is available. |
-| No models are displayed | Confirm account authorization and refresh the provider's model list. |
-| Authorization expired | Reconnect the same account. Temporary network errors do not require deleting saved credentials. |
-| HTTP 429 | Check your ChatGPT usage allowance and retry after the applicable limit resets. |
-| Remote sign-out not confirmed | Disconnect the app in ChatGPT Settings. |
+| Plugin missing | Check that `manifest.json` is directly under `sign-in-with-chatgpt/`, then restart Alma. |
+| Link expired or sign-in stalled | Start a new connection on the same device. Closing the browser may leave the previous attempt active until the five-minute timeout. |
+| Connected but no models in the picker | Check plan consent, fetch the catalog again and enable a model. |
+| Sign-in required again | Choose the saved registration for that account. A temporary network failure does not require deleting it. |
+| HTTP 429 | Check your usage allowance and wait for the limit to reset. |
+| Remote revocation unconfirmed | Disconnect the app in ChatGPT settings. |
 
-## Development
+## Verification
 
-```bash
-npm install
-npm test
-```
+Run `npm test` after `npm ci`. It rebuilds the plugin and runs **44 tests** using local HTTP listeners, generated signing keys and simulated services. No ChatGPT account or plan usage is required for this suite.
 
-The tests use simulated OAuth and inference services, including signature verification, token refresh, account separation, SSE parsing and provider registration. They do not require a real ChatGPT account.
+On Alma 0.4.2768, desktop testing covered browser sign-in, model discovery, streaming and non-streaming text responses, conversation context and session recovery after restart. The final callback page cleanup was checked with a synthetic browser callback. Token rotation, remote revocation and multi-account isolation were tested with fixtures. Other desktop platforms and individual model capabilities may differ.
 
-```text
-.
-├── main.ts                # Alma provider
-├── manifest.json          # Plugin metadata and permissions
-├── lib/
-│   ├── auth.ts            # OAuth, identity and account sessions
-│   ├── streaming.ts       # SSE processing
-│   └── transport.ts       # Same-account authentication recovery
-├── tests/
-│   └── plugin.test.cjs
-├── package.json
-└── tsconfig.json
-```
+## Privacy
 
-## Privacy and responsible use
+OpenAI receives the conversation context sent for inference. This authorization does not grant access to your existing ChatGPT chat history. Keep authorization links, callback URLs, cookies, tokens and authorization headers out of issues, screenshots and logs.
 
-Credentials are intended to remain in the local Alma runtime's protected secret storage. Never share access tokens, refresh tokens, ID tokens or authorization callback URLs in issue reports. The requested authorization does not provide access to your ChatGPT conversation history.
-
-Use only with your own authorized account, respect applicable usage limits, and follow the [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/). The documented direct plan-usage flow is intended for eligible open-source and locally hosted applications; paid or remotely hosted applications must follow the applicable OpenAI process.
-
-This is an independent project and is not affiliated with, endorsed by, or maintained by OpenAI or Alma.
-
-## References
-
-- [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
-- [Registration and sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)
-- [Accounts and sessions](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)
-- [Models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
-- [Alma plugin documentation](https://github.com/yetone/alma-plugins)
-
-Thanks to the Alma community for its plugin ecosystem.
+This community project is independent of OpenAI and Alma. Follow the [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/) and review the [app eligibility guidance](https://developers.openai.com/siwc/token-sharing-open-source) before distributing a paid or remotely hosted integration. See also the [Alma plugin repository](https://github.com/yetone/alma-plugins).
