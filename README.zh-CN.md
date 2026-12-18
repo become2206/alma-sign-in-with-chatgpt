@@ -6,7 +6,7 @@
 
 | 插件 ID | 构建版本 | 实测桌面环境 |
 | --- | --- | --- |
-| `sign-in-with-chatgpt` | `0.1.0+local.2` | macOS arm64，Alma 0.4.2768 |
+| `sign-in-with-chatgpt` | `0.1.0+cache.2` | macOS arm64，Alma 0.4.2798 |
 
 ## 安装前准备
 
@@ -37,10 +37,13 @@ sign-in-with-chatgpt/
 └── lib/
     ├── auth.js
     ├── loopback.js
+    ├── prefix.js
     ├── request.js
     ├── streaming.js
     └── transport.js
 ```
+
+如需复现缓存修复版的独立模块目录，构建后运行 `python3 package.py`，将生成的 `releasev2/` 目录内容作为完整插件安装。此布局通过 `runtime-v2/main.js` 加载模块，避免热加载时复用旧模块。打包前请确保目标目录尚不存在。
 
 ## 登录并发送第一条消息
 
@@ -56,6 +59,14 @@ sign-in-with-chatgpt/
 - **动态注册与回调。** Alma 0.4.2768 的 `ui.startOAuthFlow()` 返回 `code` 和 `state`，但会丢失[首次注册](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)必需的 `client_id`。插件先在 `127.0.0.1` 绑定可用端口，再打开一次性本地入口。浏览器完成授权后返回 `http://127.0.0.1:<port>/auth/callback`。回调页使用固定标题，并从当前浏览器地址中移除查询参数。
 - **身份与会话。** 每次授权使用 PKCE S256，并重新生成 state 和 nonce。插件使用 OpenAI 公布的密钥验证 ID Token 的 RS256 签名，核对签发方、受众、时间声明、nonce 和用户身份，并检查实际授予的权限。插件按注册记录分别[刷新凭据](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)，同一会话的并发刷新会串行处理。
 - **模型与对话。** 插件通过 `GET /v1/models` 获取模型标识，再把所需的对话上下文发往 `api.openai.com` 的 `POST /v1/responses`。请求使用 `store: false` 和 `stream: true`，插件检查 `response.completed`，并可为非流式调用方组装 JSON 响应。详见[模型与推理](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)及[预览版限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)。
+
+### 提示缓存与用量保护
+
+当 Alma 提供会话键时，插件按账号、模型和会话生成独立标识，同时写入 `session-id` 请求头和 `prompt_cache_key`。历史按原样延伸时，插件保留已加载工具的位置，追加新工具。工具被撤销或定义发生变化时，插件按当前授权重新构建工具列表。
+
+本地 `AlmaCache` 日志记录每步输入量、缓存读取量和前缀比较结果。日志中的 `echo=same` 表示服务端返回的键一致，实际命中量看 `cached`。首次请求、历史压缩和前缀变化可能降低命中率。
+
+若连续两步各输入至少 64,000 token，且各步的缓存比例均低于 10%，插件会在同一轮的下一次连续工具回传前返回本地 HTTP 400（`local_cache_guard`）。已执行的工具操作仍然有效。请核对结果后再发送新消息。
 
 ### 权限说明
 
@@ -82,7 +93,7 @@ sign-in-with-chatgpt/
 
 ## 验证范围
 
-执行 `npm ci` 后运行 `npm test`。命令会重新构建插件并运行 **44 项测试**，使用本机 HTTP 监听、临时生成的签名密钥和模拟服务。自动化测试无需 ChatGPT 账号，也不会消耗计划额度。
+执行 `npm ci` 后运行 `npm test`。命令会重新构建插件并运行 **55 项测试**，使用本机 HTTP 监听、临时生成的签名密钥和模拟服务。自动化测试无需 ChatGPT 账号，也不会消耗计划额度。
 
 Alma 0.4.2768 桌面端实测覆盖浏览器登录、模型获取、流式和非流式文本对话、多轮上下文以及重启后的会话恢复。最终版回调页的地址清理使用模拟回调在浏览器中单独验证。令牌轮换、远程撤销和多账号隔离使用模拟数据测试。其他桌面平台和各模型的具体能力仍需分别验证。
 

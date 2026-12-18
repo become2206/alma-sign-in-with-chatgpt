@@ -84,15 +84,16 @@ export async function collectResponse(body: ReadableStream<Uint8Array>): Promise
     const output=[...byId.values(),...unkeyed].sort((a,b)=>a.index-b.index).map(x=>x.item);
     return {...final, output};
 }
-export async function convertSseToJson(response: Response, headers = new Headers(response.headers)): Promise<Response> {
+export async function convertSseToJson(response: Response, headers = new Headers(response.headers), observe?:(r:JsonObject)=>void): Promise<Response> {
     if (!response.body) throw new Error('Response has no body');
     const result = await collectResponse(response.body);
+    observe?.(result);
     const h = new Headers(headers); h.set('content-type','application/json; charset=utf-8');
     for (const key of ['content-length','content-encoding','transfer-encoding','etag']) h.delete(key);
     return new Response(JSON.stringify(result), {status:response.status, headers:h});
 }
 
-export function checkedSseResponse(response: Response): Response {
+export function checkedSseResponse(response: Response, observe?:(r:JsonObject)=>void): Response {
     if (!response.body) throw new Error('Response has no body');
     const source = response.body;
     const cancel = new AbortController();
@@ -109,7 +110,7 @@ export function checkedSseResponse(response: Response): Response {
                 // Stream API errors to the SDK intact so it can surface the
                 // original error event. Only response.completed is success.
                 if(failed(e))terminal='failed';
-                else if(completion(e))terminal='completed';
+                else {const result=completion(e); if(result){terminal='completed'; observe?.(result);}}
                 controller.enqueue(encoder.encode('data: '+JSON.stringify(e)+'\n\n'));
             } catch(error) {controller.error(error);await iter.return?.(undefined).catch(()=>{});}
         },

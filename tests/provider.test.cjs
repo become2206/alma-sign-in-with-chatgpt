@@ -105,8 +105,13 @@ async function setup(t) {
         assert.ok(Array.isArray(body.input));
         assert.equal(body.model,'mock-model');
         f.responses.push(client);
+        const sent=new Headers(init.headers);
+        assert.equal(sent.get('session-id'),body.prompt_cache_key??null);
+        assert.equal(sent.has('session_id'),false);
+        assert.equal(sent.has('conversation_id'),false);
+        f.observer?.(body);
         const events=[{type:'response.output_text.delta',delta:'答案'},
-            {type:'response.completed',response:{status:'completed',output:[{type:'message',content:[{type:'output_text',text:'答案'}]}]}}];
+            {type:'response.completed',response:{status:'completed',usage:f.usage,output:[{type:'message',content:[{type:'output_text',text:'答案'}]}]}}];
         return new Response(events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''),
             {headers:{'content-type':'text/event-stream'}});
     });
@@ -198,4 +203,40 @@ test('disposing the provider during token exchange prevents a late secret write'
     await f.browser;
     assert.equal(f.snapshot().profiles.length,0);
     assert.equal(f.snapshot().active,null);
+});
+
+test('provider mock: same-turn tool growth preserves prefix, then guard returns local 400 without dispatch, account switch clears state',options,async t=>{
+    const f=await setup(t);
+    await f.connect();
+    f.usage={input_tokens:126800,input_tokens_details:{cached_tokens:0}};
+    const requests=[]; f.observer=b=>requests.push(b);
+    const fn=name=>({name,type:'function',parameters:{type:'object',properties:{}}});
+    const input=[{role:'user',content:'private-input'}],tools=[fn('first')];
+    const call=async stream=>{
+        const sdk=await f.provider.getSDKConfig();
+        const r=await sdk.fetch(api+'/responses',{method:'POST',body:JSON.stringify({
+            model:'mock-model',input,stream,tools,prompt_cache_key:'private-thread'
+        })});
+        await r.text();return r.status;
+    };
+    const step=id=>input.push({type:'function_call',call_id:id,name:'first',arguments:'{}'},
+        {type:'function_call_output',call_id:id,output:'private-result'});
+    assert.equal(await call(true),200);
+    step('a');tools.unshift(fn('second'));
+    assert.equal(await call(false),200);
+    assert.deepEqual(requests[1].input.slice(0,requests[0].input.length),requests[0].input);
+    assert.equal(requests[1].input.at(-1).tools[0].name,'second');
+    step('b');
+    assert.equal(await call(true),400);
+    assert.equal(requests.length,2);
+    assert.ok(f.logs.some(l=>l.includes('relation=exact-extension tools=append input=126800 cached=0')));
+    assert.ok(f.logs.some(l=>l.includes('blocked=1')));
+    assert.ok(!f.logs.some(l=>l.includes('private-')));
+    f.client='oaiapp_B';await f.connect();
+    assert.equal(await call(true),200);
+    assert.equal(requests.length,3);
+    assert.equal(requests[2].input[0].tools.length,2);
+    assert.equal(requests[0].prompt_cache_key,requests[1].prompt_cache_key);
+    assert.notEqual(requests[0].prompt_cache_key,requests[2].prompt_cache_key);
+    assert.match(requests[0].prompt_cache_key,/^alma-[0-9a-f]{32}$/);
 });

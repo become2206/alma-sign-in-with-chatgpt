@@ -6,7 +6,7 @@ Use models available to your ChatGPT account in Alma without setting up an API k
 
 | Plugin ID | Build | Tested desktop |
 | --- | --- | --- |
-| `sign-in-with-chatgpt` | `0.1.0+local.2` | Alma 0.4.2768 on macOS arm64 |
+| `sign-in-with-chatgpt` | `0.1.0+cache.2` | Alma 0.4.2798 on macOS arm64 |
 
 ## Before you install
 
@@ -37,10 +37,13 @@ sign-in-with-chatgpt/
 └── lib/
     ├── auth.js
     ├── loopback.js
+    ├── prefix.js
     ├── request.js
     ├── streaming.js
     └── transport.js
 ```
+
+To reproduce the versioned layout used for the cache fix, run `python3 package.py` after building and install the contents of `releasev2/` as a complete plugin. This layout uses `runtime-v2/main.js` to avoid reusing old modules during a hot reload. The output directory must not already exist.
 
 ## Connect and send a message
 
@@ -56,6 +59,14 @@ For a returning account, choose its saved registration when prompted. Each regis
 - **Registration and callback.** Alma 0.4.2768's `ui.startOAuthFlow()` returns `code` and `state` but omits the issued `client_id` required for [first-time registration](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). The plugin binds an available port on `127.0.0.1` before opening a one-use local launch link. The browser returns to `http://127.0.0.1:<port>/auth/callback`. A fixed page title and a history update remove the query string from the current address.
 - **Identity and sessions.** Each attempt uses PKCE S256, a fresh state and a nonce. The plugin checks the ID token's RS256 signature against OpenAI's published keys, validates the issuer, audience, timing, nonce and subject, and checks granted scopes. It [refreshes credentials](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions) per registration and serializes concurrent refreshes.
 - **Models and chat.** The plugin reads `GET /v1/models` and uses the returned model identifiers. It sends conversation context to `POST /v1/responses` on `api.openai.com` with `store: false` and `stream: true`. It checks for `response.completed` and can assemble a JSON response for callers that request one. See [models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) and [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
+
+### Prompt caching and usage protection
+
+When Alma supplies a conversation key, the plugin derives an opaque identifier per account, model and conversation. It sends the same value in the `session-id` header and `prompt_cache_key`. When history grows by appending items, previously loaded tools keep their positions and new tools appear at the end. Removing a tool or changing its definition rebuilds the list from current permissions.
+
+Local `AlmaCache` entries report input and cached token counts and prefix comparisons. The `echo=same` flag indicates a matching key. Check `cached` for the actual hit count. A cold start, compaction or a changed prefix can reduce reuse.
+
+If two consecutive steps each have at least 64,000 input tokens and less than 10% cached input, the plugin stops the next consecutive tool follow-up in that turn with a local HTTP 400 (`local_cache_guard`). Completed tool actions remain in effect. Check their results before sending a new message.
 
 ### Permissions
 
@@ -82,7 +93,7 @@ For a returning account, choose its saved registration when prompted. Each regis
 
 ## Verification
 
-Run `npm test` after `npm ci`. It rebuilds the plugin and runs **44 tests** using local HTTP listeners, generated signing keys and simulated services. No ChatGPT account or plan usage is required for this suite.
+Run `npm test` after `npm ci`. It rebuilds the plugin and runs **55 tests** using local HTTP listeners, generated signing keys and simulated services. No ChatGPT account or plan usage is required for this suite.
 
 On Alma 0.4.2768, desktop testing covered browser sign-in, model discovery, streaming and non-streaming text responses, conversation context and session recovery after restart. The final callback page cleanup was checked with a synthetic browser callback. Token rotation, remote revocation and multi-account isolation were tested with fixtures. Other desktop platforms and individual model capabilities may differ.
 

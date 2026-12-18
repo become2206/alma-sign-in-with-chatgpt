@@ -1,7 +1,7 @@
 {
   "name": "alma-sign-in-with-chatgpt",
   "private": true,
-  "version": "0.1.0+local.2",
+  "version": "0.1.0+cache.2",
   "description": "Sign in with ChatGPT provider for Alma",
   "engines": {
     "node": ">=22"

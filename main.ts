@@ -3,6 +3,7 @@ import {
     API, USAGE_URL, OfficialSessions, OfficialHttpError, listModels,
     makeResponsesRequest, type SecretStore,
 } from './lib/auth';
+import { PrefixTracker, stopMessage } from './lib/prefix';
 import { convertSseToJson, checkedSseResponse } from './lib/streaming';
 import { fetchWithAuthRecovery } from './lib/transport';
 import { listenLoopback, LoopbackError } from './lib/loopback';
@@ -38,9 +39,12 @@ export async function activate(context:unknown) {
     await sessions.initialize();
     let signingIn:AbortController|undefined;
     let generation = new AbortController();
+    const newTracker=()=>new PrefixTracker(true,line=>host.logger?.info ? host.logger.info(line) : console.info(line));
+    let tracker = newTracker();
     let disposed = false;
     function resetRequests() {
         generation.abort();
+        tracker = newTracker();
         generation = new AbortController();
     }
     function requireCurrent(id:string, scope:AbortSignal) {
@@ -119,18 +123,24 @@ export async function activate(context:unknown) {
             requireCurrent(id,scope);
             const request=await makeResponsesRequest(input,init);
             requireCurrent(id,scope);
+            const step=await tracker.plan(request.body,request.generatedTools,id);
+            requireCurrent(id,scope);
+            if(step.blocked) {
+                return Response.json({error:{type:'invalid_request_error',code:'local_cache_guard',message:stopMessage}},{status:400});
+            }
             const token=await sessions.access(id);
             const signal=AbortSignal.any([scope,request.signal]);
             const response=await fetchWithAuthRecovery(t=>{
                 requireCurrent(id,scope);
                 return fetch(request.url,{method:'POST',redirect:'error',signal,
-                    headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'text/event-stream'},
-                    body:request.body});
+                    headers:{Authorization:'Bearer '+t,'Content-Type':'application/json',Accept:'text/event-stream',
+                        ...(step.sessionId?{'session-id':step.sessionId}:{})},
+                    body:step.body});
             },token,rejected=>{requireCurrent(id,scope);return sessions.access(id,rejected);});
             requireCurrent(id,scope);
             if (response.status===429) host.ui.showNotification('ChatGPT plan usage limit. '+USAGE_URL,{type:'info'});
             if (!response.ok) return response;
-            return request.stream ? checkedSseResponse(response) : convertSseToJson(response);
+            return request.stream ? checkedSseResponse(response,step.done) : convertSseToJson(response,undefined,step.done);
         };
         return {apiKey:'oauth-placeholder',baseURL:API,fetch:sdkFetch,useResponsesAPI:true};
     }

@@ -59,7 +59,7 @@ function normalizeTools(body: JsonObject, input: JsonObject[]): void {
 }
 
 export async function makeResponsesRequest(input: RequestInfo | URL, init?: RequestInit): Promise<{
-    url: string; body: string; stream: boolean; signal: AbortSignal;
+    generatedTools: boolean; url: string; body: string; stream: boolean; signal: AbortSignal;
 }> {
     const url = officialResponseUrl(input);
     const req = new Request(input, init);
@@ -76,11 +76,20 @@ export async function makeResponsesRequest(input: RequestInfo | URL, init?: Requ
     const items = typeof body.input === 'string' ? [{role:'user', content:body.input}] : body.input;
     if (!Array.isArray(items)) throw new Error('Expected Responses input');
     const messages = items.map(normalizeItem);
+    const generatedTools = Array.isArray(body.tools) && body.tools.some(localTool)
+        && !messages.some(m=>m.type==='additional_tools');
     normalizeTools(body, messages);
     const stream = body.stream === true;
     for (const key of OMIT_FIELDS) delete body[key];
+    // Only a caller-provided conversation identifier may be used as fallback.
+    // Never forward arbitrary SDK headers or derive cross-chat IDs from user text.
+    if (typeof body.prompt_cache_key !== 'string' || !body.prompt_cache_key.trim()) {
+        delete body.prompt_cache_key;
+        const hint=req.headers.get('session-id') || req.headers.get('session_id');
+        if (hint?.trim()) body.prompt_cache_key=hint;
+    }
     body.input = messages;
     body.store = false;
     body.stream = true;
-    return {url, body: JSON.stringify(body), stream, signal:req.signal};
+    return {generatedTools, url, body: JSON.stringify(body), stream, signal:req.signal};
 }

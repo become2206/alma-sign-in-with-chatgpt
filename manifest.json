@@ -1,7 +1,7 @@
 {
   "id": "sign-in-with-chatgpt",
   "name": "Sign in with ChatGPT",
-  "version": "0.1.0+local.2",
+  "version": "0.1.0+cache.2",
   "description": "Connect Alma to your ChatGPT account using Sign in with ChatGPT.",
   "author": {
     "name": "become2206"
